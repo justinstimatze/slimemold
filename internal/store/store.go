@@ -524,6 +524,11 @@ func (d *DB) CountEdges(project string) (int, error) {
 	return n, err
 }
 
+// auditRetention is how many audits CreateAudit keeps per project. Nothing
+// reads past audits back (each is a full findings report, up to ~2 MB on a
+// large graph), so the table only needs recent history for inspection.
+const auditRetention = 50
+
 // CreateAudit inserts an audit record.
 func (d *DB) CreateAudit(a *types.Audit) error {
 	if a.ID == "" {
@@ -533,13 +538,23 @@ func (d *DB) CreateAudit(a *types.Audit) error {
 		a.Timestamp = time.Now()
 	}
 
-	_, err := d.q.Exec(`
+	return d.inTx(func(q querier) error {
+		if _, err := q.Exec(`
 		INSERT INTO audits (id, project, session_id, timestamp, findings, claim_count, edge_count, critical_count)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		a.ID, a.Project, a.SessionID, a.Timestamp.Format(time.RFC3339),
-		a.Findings, a.ClaimCount, a.EdgeCount, a.CriticalCount,
-	)
-	return err
+			a.ID, a.Project, a.SessionID, a.Timestamp.Format(time.RFC3339),
+			a.Findings, a.ClaimCount, a.EdgeCount, a.CriticalCount,
+		); err != nil {
+			return err
+		}
+		// rowid is insertion order; timestamps carry mixed UTC offsets and
+		// don't sort as text across a DST change.
+		_, err := q.Exec(`
+		DELETE FROM audits WHERE project = ? AND rowid NOT IN (
+			SELECT rowid FROM audits WHERE project = ? ORDER BY rowid DESC LIMIT ?)`,
+			a.Project, a.Project, auditRetention)
+		return err
+	})
 }
 
 // DeleteProject removes all data for a project.
