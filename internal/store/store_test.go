@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -411,6 +412,37 @@ func TestCreateAudit(t *testing.T) {
 	}
 	if a.ID == "" {
 		t.Error("expected ID to be set")
+	}
+}
+
+func TestCreateAudit_KeepsNewestPerProject(t *testing.T) {
+	db := testDB(t)
+	for i := 0; i < auditRetention+10; i++ {
+		if err := db.CreateAudit(&types.Audit{Project: "big", SessionID: "s1", Findings: fmt.Sprintf("audit %d", i)}); err != nil {
+			t.Fatalf("CreateAudit: %v", err)
+		}
+	}
+	for i := 0; i < 3; i++ {
+		if err := db.CreateAudit(&types.Audit{Project: "small", SessionID: "s2", Findings: "x"}); err != nil {
+			t.Fatalf("CreateAudit: %v", err)
+		}
+	}
+	var big, small int
+	var oldest string
+	if err := db.db.QueryRow(`SELECT COUNT(*) FROM audits WHERE project = 'big'`).Scan(&big); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.QueryRow(`SELECT COUNT(*) FROM audits WHERE project = 'small'`).Scan(&small); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.QueryRow(`SELECT findings FROM audits WHERE project = 'big' ORDER BY rowid LIMIT 1`).Scan(&oldest); err != nil {
+		t.Fatal(err)
+	}
+	if big != auditRetention || small != 3 {
+		t.Errorf("big=%d small=%d, want %d and 3", big, small, auditRetention)
+	}
+	if want := fmt.Sprintf("audit %d", 10); oldest != want {
+		t.Errorf("oldest kept = %q, want %q", oldest, want)
 	}
 }
 
