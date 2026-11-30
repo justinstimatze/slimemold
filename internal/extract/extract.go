@@ -142,6 +142,9 @@ func (e *Extractor) Extract(ctx context.Context, text string, existingClaims []E
 	}
 
 	// Check for truncation — if output was cut off, the JSON is invalid
+	if resp.StopReason == "refusal" {
+		return nil, fmt.Errorf("extraction refused by the model")
+	}
 	if resp.StopReason == "max_tokens" {
 		return nil, fmt.Errorf("extraction truncated (max_tokens) — input may be too large for output budget")
 	}

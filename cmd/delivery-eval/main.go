@@ -41,13 +41,15 @@ import (
 )
 
 const (
-	defaultHostModel   = "claude-sonnet-5"
-	defaultGraderModel = "claude-haiku-4-5"
+	// The host stands in for the Claude Code session that receives a
+	// finding, which runs on Opus 5.5.
+	defaultHostModel   = "claude-opus-5-5"
+	defaultGraderModel = "claude-haiku-5-5"
 
 	defaultSamples       = 15
 	defaultConcurrency   = 5
-	defaultHostMaxTokens = 1024
-	defaultGraderMaxT    = 32
+	defaultHostMaxTokens = 1024*13/10 + 4096 // 5.x tokenizer + adaptive thinking headroom
+	defaultGraderMaxT    = 48                // 32 scaled for the 5.x tokenizer; thinking is disabled
 	defaultHostTemp      = 0.7
 
 	// defaultHostSystem deliberately omits any directive about
