@@ -29,7 +29,10 @@ func Load() (*Config, error) {
 
 	model := os.Getenv("SLIMEMOLD_MODEL")
 	if model == "" {
-		model = "claude-sonnet-5"
+		// Haiku 5.5 passed the quality harness's validity gate (pos 1.00, neg 0.08)
+		// with a 0.46 substantive rate on README.md against Sonnet 5's 0.43, at a
+		// twentieth of the price.
+		model = "claude-haiku-5-5"
 	}
 
 	dataDir := os.Getenv("SLIMEMOLD_DATA_DIR")
