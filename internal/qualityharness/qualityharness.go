@@ -342,8 +342,9 @@ func (g *Grader) GradeClaim(ctx context.Context, source string, claim types.Clai
 		// (~5-15 tokens). 64 leaves headroom for the model to emit a
 		// brief reasoning preamble before the tool call without
 		// triggering the max_tokens guard, while still being tight
-		// enough that the guard fires on actual runaway output.
-		MaxTokens: 64,
+		// enough that the guard fires on actual runaway output. 96 is
+		// 64 scaled for the Claude 5.x tokenizer (~1.3x tokens per text).
+		MaxTokens: 96,
 		// System block carries the rubric prefix so Anthropic can cache
 		// it across the ~275 per-fixture calls. cache_control on the
 		// system block matches the pattern internal/extract/extract.go
@@ -372,6 +373,9 @@ func (g *Grader) GradeClaim(ctx context.Context, source string, claim types.Clai
 	})
 	if err != nil {
 		return GradeError, fmt.Errorf("grader API call: %w", err)
+	}
+	if resp.StopReason == "refusal" {
+		return GradeError, errors.New("grader refused")
 	}
 	if resp.StopReason == "max_tokens" {
 		return GradeError, errors.New("grader response truncated (max_tokens) — increase MaxTokens or shorten rubric")

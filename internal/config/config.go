@@ -11,7 +11,7 @@ import (
 // Config holds runtime configuration.
 type Config struct {
 	AnthropicAPIKey string
-	Model           string // extraction model, default claude-sonnet-5
+	Model           string // extraction model, default claude-haiku-5-5
 	DataDir         string // ~/.slimemold
 	KnowledgeMode   bool   // shifts extraction toward knowledge gaps
 	HookInterval    int    // run extraction every N turns, default 3

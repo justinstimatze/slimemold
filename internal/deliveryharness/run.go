@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -227,6 +228,9 @@ func (r *Runner) callHost(ctx context.Context, msgs []Message) (string, error) {
 	if resp.StopReason == "max_tokens" {
 		return "", errors.New("host response truncated (max_tokens) — increase HostMaxTokens")
 	}
+	if resp.StopReason == "refusal" {
+		return "", errors.New("host refused")
+	}
 	return extractSDKText(resp), nil
 }
 
@@ -239,6 +243,10 @@ func (r *Runner) callGrader(ctx context.Context, prompt string) (string, error) 
 	resp, err := r.Client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     anthropic.Model(r.GraderModel),
 		MaxTokens: int64(r.GraderMaxTokens),
+		// The grader answers in one word under a 48-token cap. Haiku 5.5
+		// thinks by default when no tool is forced, which would spend the
+		// cap before the answer, so thinking is off.
+		Thinking: graderThinking(r.GraderModel),
 		Messages: []anthropic.MessageParam{
 			anthropic.NewUserMessage(anthropic.NewTextBlock(prompt)),
 		},
@@ -248,6 +256,9 @@ func (r *Runner) callGrader(ctx context.Context, prompt string) (string, error) 
 	}
 	if resp.StopReason == "max_tokens" {
 		return "", errors.New("grader response truncated (max_tokens) — increase GraderMaxTokens")
+	}
+	if resp.StopReason == "refusal" {
+		return "", errors.New("grader refused")
 	}
 	return extractSDKText(resp), nil
 }
@@ -321,4 +332,17 @@ func truncForReason(s string) string {
 		return s[:117] + "..."
 	}
 	return s
+}
+
+// fiveGenModel matches Claude 5.x ids (claude-haiku-5-5, claude-opus-5,
+// claude-fable-5-2) and not 4.x ids that end in -5, such as claude-haiku-4-5.
+var fiveGenModel = regexp.MustCompile(`^claude-[a-z]+-5(-|$)`)
+
+// graderThinking disables thinking on Claude 5.x graders, whose default is
+// adaptive thinking on; older models get the zero value, which sends nothing.
+func graderThinking(model string) anthropic.ThinkingConfigParamUnion {
+	if fiveGenModel.MatchString(model) {
+		return anthropic.ThinkingConfigParamUnion{OfDisabled: &anthropic.ThinkingConfigDisabledParam{}}
+	}
+	return anthropic.ThinkingConfigParamUnion{}
 }
