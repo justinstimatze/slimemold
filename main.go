@@ -487,6 +487,11 @@ func cmdHook() {
 
 	emit := emitter.Emit
 
+	if skipProject(project) {
+		emit("skip", map[string]any{"reason": "test or worktree project"})
+		return
+	}
+
 	// Resolve session ID: prefer CLAUDE_CODE_SESSION_ID env (Claude Code
 	// 2.1.x+ broadcasts it to hook subprocesses); JSON field is the
 	// fallback for older runtimes. sessionID is the canonical identifier
@@ -733,6 +738,16 @@ func recordExtractionFailure(logf func(string, ...interface{}), emit func(string
 // and UserPromptSubmit hooks, plus the MCP server. Everything is global so
 // slimemold runs in every project without per-project setup. The MCP server
 // carries the behavioral contract via WithInstructions.
+// skipProject reports projects whose transcripts nobody reads findings from:
+// gantline's automated E2E sessions (e2e-gl-*), Claude Code agent worktrees
+// (agent-*) and task worktrees named <repo>-wt-<topic>. Together they were
+// about 14% of extraction calls (~$12/week) in the 2026-11-24..30 cost export.
+func skipProject(project string) bool {
+	return strings.HasPrefix(project, "e2e-gl-") ||
+		strings.HasPrefix(project, "agent-") ||
+		strings.Contains(project, "-wt-")
+}
+
 func cmdInit() {
 	exe, err := os.Executable()
 	if err != nil {
