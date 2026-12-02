@@ -8,7 +8,7 @@ require (
 	github.com/mark3labs/mcp-go v1.6.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.44.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.63.0
 )
 
 require (
