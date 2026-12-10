@@ -1,22 +1,40 @@
-name: Auto-merge Dependabot
-on: pull_request
-
+name: dependabot-auto-merge
+# Merge a Dependabot PR once the `CI` workflow has passed on it, unless the
+# bump crosses a major version (parsed from the PR title; grouped or unparseable
+# titles stay open for a person). Runs on workflow_run because GitHub blocks
+# pull_request_target on public repos by default. Uses --auto so any other
+# required checks in a ruleset still gate the merge; repos with no ruleset
+# merge directly, since CI has already passed by the time this runs.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
 permissions:
   contents: write
   pull-requests: write
-
 jobs:
-  auto-merge:
+  automerge:
+    if: >
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]'
     steps:
-      - name: Approve PR
-        run: gh pr review --approve "$PR_URL"
+      - name: Merge the PR if it is a non-major bump
         env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Enable auto-merge
-        run: gh pr merge --auto --squash "$PR_URL"
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          pr=$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number,title --jq '.[0] // empty')
+          [ -n "$pr" ] || { echo "no open PR for $BRANCH"; exit 0; }
+          num=$(echo "$pr" | jq -r .number); title=$(echo "$pr" | jq -r .title)
+          read -r fmaj fmin tmaj tmin < <(echo "$title" | sed -nE 's/.* from [^0-9]*([0-9]+)\.([0-9]+).* to [^0-9]*([0-9]+)\.([0-9]+).*/\1 \2 \3 \4/p') || true
+          if [ -z "${fmaj:-}" ]; then echo "unparseable title, left for review: $title"; exit 0; fi
+          if [ "$fmaj" != "$tmaj" ] || { [ "$fmaj" = 0 ] && [ "$fmin" != "$tmin" ]; }; then
+            echo "major bump, left for review: $title"; exit 0
+          fi
+          echo "merging #$num: $title"
+          gh pr merge "$num" --repo "$REPO" --squash --delete-branch --auto \
+            || gh pr merge "$num" --repo "$REPO" --squash --delete-branch
