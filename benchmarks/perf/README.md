@@ -94,7 +94,7 @@ the same topic.
 ## Stale-binary trap
 
 The hook binary is registered globally at the absolute path
-`/home/gas6amus/Documents/slimemold/slimemold`. Whenever this binary is rebuilt
+`<checkout>/slimemold`. Whenever this binary is rebuilt
 the new code takes effect on the next Stop fire — but if you only build
 `./cmd/perfprobe` or other subpackages, the main binary stays old. **Always
 `go build -o slimemold .` after substantive changes to extraction, hook, or
