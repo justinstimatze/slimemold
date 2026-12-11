@@ -14,6 +14,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
 
+	"github.com/justinstimatze/slimemold/internal/toolforce"
 	"github.com/justinstimatze/slimemold/types"
 )
 
@@ -100,7 +101,7 @@ func (e *Extractor) Extract(ctx context.Context, text string, existingClaims []E
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 
-	resp, err := e.client.Messages.New(ctx, anthropic.MessageNewParams{
+	params := anthropic.MessageNewParams{
 		Model:     e.model,
 		MaxTokens: 16384,
 		// Claude Sonnet 5 defaults to adaptive thinking ON when Thinking is
@@ -131,12 +132,10 @@ func (e *Extractor) Extract(ctx context.Context, text string, existingClaims []E
 				},
 			},
 		},
-		ToolChoice: anthropic.ToolChoiceUnionParam{
-			OfTool: &anthropic.ToolChoiceToolParam{
-				Name: "extract_claims",
-			},
-		},
-	})
+	}
+	// Sonnet/Opus/Fable 5.5 return a 400 on a forced tool_choice.
+	toolforce.Force(&params, "extract_claims")
+	resp, err := e.client.Messages.New(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic API call: %w", err)
 	}

@@ -39,6 +39,7 @@ import (
 	"github.com/justinstimatze/slimemold/internal/extract"
 	"github.com/justinstimatze/slimemold/internal/mcp"
 	"github.com/justinstimatze/slimemold/internal/store"
+	"github.com/justinstimatze/slimemold/internal/toolforce"
 	"github.com/justinstimatze/slimemold/types"
 )
 
@@ -336,7 +337,7 @@ func buildGraderPrompt(source string, claim types.Claim) string {
 func (g *Grader) GradeClaim(ctx context.Context, source string, claim types.Claim) (Grade, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	resp, err := g.Client.Messages.New(ctx, anthropic.MessageNewParams{
+	params := anthropic.MessageNewParams{
 		Model: anthropic.Model(g.Model),
 		// Grader returns a single tool_use with one enum-typed field
 		// (~5-15 tokens). 64 leaves headroom for the model to emit a
@@ -367,10 +368,10 @@ func (g *Grader) GradeClaim(ctx context.Context, source string, claim types.Clai
 				},
 			},
 		},
-		ToolChoice: anthropic.ToolChoiceUnionParam{
-			OfTool: &anthropic.ToolChoiceToolParam{Name: "grade"},
-		},
-	})
+	}
+	// Sonnet/Opus/Fable 5.5 return a 400 on a forced tool_choice.
+	toolforce.Force(&params, "grade")
+	resp, err := g.Client.Messages.New(ctx, params)
 	if err != nil {
 		return GradeError, fmt.Errorf("grader API call: %w", err)
 	}
