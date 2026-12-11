@@ -257,7 +257,14 @@ func cmdDeliver() {
 	// unconditionally, ahead of the pending-file early-return below, because
 	// staleness needs to surface even on a turn with no fresh finding —
 	// see printStaleExtractionWarning and FEEDBACK-extraction-backlog-ratchet.md.
-	printStaleExtractionWarning(logDir, project)
+	//
+	// Age alone isn't a failure: a project nobody has opened for a month has an
+	// old status file too. So warn only when there is a reason extraction can't
+	// be working.
+	_, failErr := os.Stat(filepath.Join(logDir, "lastTurnFail-"+hash+".txt"))
+	if cfg.AnthropicAPIKey == "" || failErr == nil {
+		printStaleExtractionWarning(logDir, project)
+	}
 
 	// Skip stale pending files — a session that ended more than 12h ago
 	// can't ground the finding it was going to deliver, so don't.
@@ -282,7 +289,8 @@ func cmdDeliver() {
 
 // printStaleExtractionWarning prints a line to stdout (reaching the model,
 // same as a delivered finding) when the last successful extraction is older
-// than staleExtractionThreshold. status-<projectHash>.json is project-scoped
+// than staleExtractionThreshold. The caller checks that something is
+// actually wrong first. status-<projectHash>.json is project-scoped
 // and written by cmdHook only on a successful fire — the one honest
 // freshness signal slimemold has, but normally opt-in (visible only to
 // someone who runs `slimemold status`). Silent by design when the status
