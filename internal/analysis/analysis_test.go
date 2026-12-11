@@ -793,6 +793,12 @@ func TestFormatHookFindings_Cooldown(t *testing.T) {
 		t.Errorf("without cooldown: picked (%q, %q), want (%q, unsourced_foundation)", pickedID, pickedType, anchorID)
 	}
 
+	// The hook asks for one finding: no secondary list, and no empty header.
+	one, _, _, _ := FormatHookFindings(topo, vulns, claims, nil, 0, 0, 1, nil)
+	if strings.Contains(one, "Additional structural observations") {
+		t.Errorf("one finding requested, secondary section printed:\n%s", one)
+	}
+
 	// With cooldown set on that exact (claim, type), we should either pick
 	// something else or emit nothing — but definitely not pick anchorID again.
 	recent := map[string]time.Time{anchorID + "|unsourced_foundation": time.Now()}

@@ -1517,7 +1517,7 @@ func FormatHookFindings(topo *types.Topology, vulns *types.Vulnerabilities, clai
 	// Include remaining findings as context (lower priority). Each
 	// secondary STOP-class anchor with a fresh non-empty cache hit
 	// gets an inline external check below its bullet, up to the cap.
-	if len(findings) > 1 {
+	if len(findings) > 1 && maxFindings > 1 {
 		remaining := findings[1:]
 		if len(remaining) > maxFindings-1 {
 			remaining = remaining[:maxFindings-1]
