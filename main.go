@@ -59,7 +59,7 @@ func main() {
 	case "deliver":
 		cmdDeliver()
 	case "init":
-		cmdInit()
+		cmdInit(args[1:])
 	case "viz":
 		cmdViz(project)
 	case "audit":
@@ -95,7 +95,8 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `slimemold — reasoning topology mapper
 
 Usage:
-  slimemold init                       Register hooks and MCP globally in ~/.claude/settings.json
+  slimemold init                       Check setup and print next steps (adds no hooks)
+  slimemold init --hooks               Experimental: also check every Claude Code session, via hooks in ~/.claude/settings.json
   slimemold [--project NAME] mcp       Start MCP server on stdio
   slimemold hook                       Stop hook: extract claims (writes pending)
   slimemold deliver                    UserPromptSubmit hook: deliver findings
@@ -120,7 +121,7 @@ Project resolution: --project flag > .slimemold-project file > directory name
 
 Environment:
   ANTHROPIC_API_KEY    Required for claim extraction
-  SLIMEMOLD_MODEL      Extraction model (default: claude-sonnet-5)
+  SLIMEMOLD_MODEL      Extraction model (default: claude-haiku-5-5)
   SLIMEMOLD_DATA_DIR   Data directory (default: ~/.slimemold)
   SLIMEMOLD_INTERVAL   Hook fires every N turns (default: 3)
   SLIMEMOLD_AUTO_SWEEP Set to "off" to disable the daily auto-archive of stale claims
@@ -257,7 +258,14 @@ func cmdDeliver() {
 	// unconditionally, ahead of the pending-file early-return below, because
 	// staleness needs to surface even on a turn with no fresh finding —
 	// see printStaleExtractionWarning and FEEDBACK-extraction-backlog-ratchet.md.
-	printStaleExtractionWarning(logDir, project)
+	//
+	// Age alone isn't a failure: a project nobody has opened for a month has an
+	// old status file too. So warn only when there is a reason extraction can't
+	// be working.
+	_, failErr := os.Stat(filepath.Join(logDir, "lastTurnFail-"+hash+".txt"))
+	if cfg.AnthropicAPIKey == "" || failErr == nil {
+		printStaleExtractionWarning(logDir, project)
+	}
 
 	// Skip stale pending files — a session that ended more than 12h ago
 	// can't ground the finding it was going to deliver, so don't.
@@ -282,7 +290,8 @@ func cmdDeliver() {
 
 // printStaleExtractionWarning prints a line to stdout (reaching the model,
 // same as a delivered finding) when the last successful extraction is older
-// than staleExtractionThreshold. status-<projectHash>.json is project-scoped
+// than staleExtractionThreshold. The caller checks that something is
+// actually wrong first. status-<projectHash>.json is project-scoped
 // and written by cmdHook only on a successful fire — the one honest
 // freshness signal slimemold has, but normally opt-in (visible only to
 // someone who runs `slimemold status`). Silent by design when the status
@@ -748,7 +757,24 @@ func skipProject(project string) bool {
 		strings.Contains(project, "-wt-")
 }
 
-func cmdInit() {
+// parseInitArgs reports whether live hooks were asked for. They are opt-in: they
+// run in every project, send transcripts to the API, and can't see tool output.
+func parseInitArgs(args []string) (withHooks bool, err error) {
+	for _, a := range args {
+		if a != "--hooks" {
+			return false, fmt.Errorf("unknown init argument %q (only --hooks is supported)", a)
+		}
+		withHooks = true
+	}
+	return withHooks, nil
+}
+
+func cmdInit(args []string) {
+	withHooks, err := parseInitArgs(args)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "slimemold: %s\n", err)
+		os.Exit(1)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "slimemold: cannot find own binary: %s\n", err)
@@ -798,9 +824,12 @@ func cmdInit() {
 	hasStop := hookRegistered(settings, "Stop")
 	hasSubmit := hookRegistered(settings, "UserPromptSubmit")
 
-	if hasStop && hasSubmit {
+	switch {
+	case hasStop && hasSubmit:
 		fmt.Fprintf(os.Stderr, "  settings.json: slimemold hooks already registered, skipping\n")
-	} else {
+	case !withHooks:
+		fmt.Fprintf(os.Stderr, "  settings.json: no hooks added (use `slimemold init --hooks` to check live sessions)\n")
+	default:
 		hooks, _ := settings["hooks"].(map[string]interface{})
 		if hooks == nil {
 			hooks = map[string]interface{}{}
@@ -855,14 +884,18 @@ func cmdInit() {
 	if cfg == nil || cfg.AnthropicAPIKey == "" {
 		home, _ := os.UserHomeDir()
 		globalEnv := filepath.Join(home, ".config", "slimemold", ".env")
-		fmt.Fprintf(os.Stderr, "\n  ⚠ ANTHROPIC_API_KEY not found. The hook will silently skip extraction.\n")
+		fmt.Fprintf(os.Stderr, "\n  ⚠ ANTHROPIC_API_KEY not found. Extraction will not run without it.\n")
 		fmt.Fprintf(os.Stderr, "    Set it in one of these locations:\n")
 		fmt.Fprintf(os.Stderr, "    1. Shell environment: export ANTHROPIC_API_KEY=sk-ant-...\n")
 		fmt.Fprintf(os.Stderr, "    2. Global config:     echo 'ANTHROPIC_API_KEY=sk-ant-...' >> %s\n", globalEnv)
 		fmt.Fprintf(os.Stderr, "    3. Project .env:      echo 'ANTHROPIC_API_KEY=sk-ant-...' >> .env\n")
 	}
 
-	fmt.Fprintf(os.Stderr, "\nDone. Hooks are active immediately in new Claude Code sessions.\n")
+	fmt.Fprintf(os.Stderr, "\nCheck a document:\n    slimemold -p NAME ingest FILE && slimemold -p NAME audit\n")
+	fmt.Fprintf(os.Stderr, "\nGive Claude Code the same tools, plus guidance on using findings (optional):\n    claude mcp add --scope user slimemold -- %q mcp\n", exe)
+	if withHooks || (hasStop && hasSubmit) {
+		fmt.Fprintf(os.Stderr, "\nHooks are active in new Claude Code sessions.\n")
+	}
 }
 
 func cmdViz(projectOverride string) {

@@ -293,7 +293,9 @@ func CoreParseTranscriptFrom(ctx context.Context, db *store.DB, extractor *extra
 	// Query with the longest window so all potentially-suppressed fires are
 	// visible; FormatHookFindings picks the right threshold per candidate.
 	recentFires, _ := db.RecentHookFireTimes(project, time.Now().Add(-analysis.HookPersistentCooldown))
-	hookSummary, pickedClaimID, pickedFindingType, _ := analysis.FormatHookFindings(findingTopo, findingVulns, findingClaims, recentFires, newClaims, newEdges, 5, verifier)
+	// One finding per fire: only the picked one is logged, so any other finding
+	// printed here would have no cooldown and reprint on every fire.
+	hookSummary, pickedClaimID, pickedFindingType, _ := analysis.FormatHookFindings(findingTopo, findingVulns, findingClaims, recentFires, newClaims, newEdges, 1, verifier)
 	if pickedClaimID != "" && pickedFindingType != "" {
 		snap := buildFireSnapshot(findingClaims, pickedClaimID, preCountedTurns, transcriptPath)
 		_ = db.LogHookFire(project, pickedClaimID, pickedFindingType, snap)

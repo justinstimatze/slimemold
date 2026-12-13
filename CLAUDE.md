@@ -45,9 +45,8 @@ The model receives the structural diagnosis; the user receives better conversati
 
 The per-finding-type response guidance and tool usage reference live in the MCP
 server's instructions (`internal/mcp/instructions.go`), which Claude Code loads
-at session start from the MCP server registration. `slimemold init` registers
-that globally in `~/.claude/settings.json` so it applies in every project on the
-machine. That is the single source of truth for how the model should respond to
+at session start once the server is added with `claude mcp add` (`slimemold init`
+prints the command; it doesn't register the server). That is the single source of truth for how the model should respond to
 hook findings — this file no longer duplicates it.
 
 If you need to read the contract directly (e.g. when editing the Go prose),
@@ -76,7 +75,7 @@ run from a binary in the repo working tree: a stray 24MB executable sitting in a
 repo root reads as cruft, and a sibling agent cleaned it up on 2026-08-05,
 breaking the hooks machine-wide (`slimemold: not found` in every session). The
 `init` command registers whatever `os.Executable()` reports, so `go install`
-then `~/go/bin/slimemold init` wires the right path; re-running `init` from a new
+then `~/go/bin/slimemold init --hooks` wires the right path; re-running `init` from a new
 location migrates the registered path (`migrateHookBinaryPath` in main.go).
 
 `./slimemold` at the repo root (gitignored via `/slimemold`) is still fine for

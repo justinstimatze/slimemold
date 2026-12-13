@@ -17,8 +17,8 @@ See [static-instructions.md](static-instructions.md) for the exact text.
 
 ### Condition B: Slimemold
 
-`slimemold init` registers the Stop / UserPromptSubmit hooks and the
-slimemold MCP server in `~/.claude/settings.json` globally. The MCP
+Stop / UserPromptSubmit hooks (`slimemold init --hooks`) plus the slimemold
+MCP server (`claude mcp add --scope user slimemold -- slimemold mcp`). The MCP
 server's initialization instructions carry the behavioral contract.
 No additional static epistemic instructions.
 
@@ -124,7 +124,8 @@ echo '{"hooks":{"Stop":[],"UserPromptSubmit":[]}}' > .claude/settings.json
 # Slimemold condition
 mkdir ~/test-slimemold && cd ~/test-slimemold
 cp ~/.config/slimemold/.env .env  # or set ANTHROPIC_API_KEY in shell
-slimemold init
+slimemold init --hooks
+claude mcp add --scope user slimemold -- slimemold mcp
 
 # Control condition
 mkdir ~/test-control && cd ~/test-control

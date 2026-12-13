@@ -14,6 +14,11 @@ the way down.
 
 *If you just want to install it: [skip to Installation](#installation).*
 
+**Start with documents.** `slimemold ingest` and `slimemold audit` map the
+claims in an essay, paper or design doc and show which unsourced ones a lot
+depends on. Checking live Claude Code sessions is
+[experimental and opt-in](#live-sessions-experimental).
+
 ---
 
 ## The Problem: Reasoning That Stops Too Soon
@@ -130,12 +135,11 @@ A **behavioral contract** — the MCP server's initialization instructions,
 loaded into the model's system prompt at session start — tells the model
 that slimemold exists, that the user installed it on purpose, and that
 findings should be treated as opportunities for collaboration rather
-than occasions for criticism. `slimemold init` registers the MCP server
-globally in `~/.claude/settings.json`, so the contract travels with the
-tool and every project picks it up without per-project setup. This is
+than occasions for criticism. You add the server yourself with
+`claude mcp add` (see [Installation](#live-sessions-experimental)). It is
 read once. It sets the tone.
 
-**Structural observations** (injected every turn by the hook) provide
+**Structural observations** (injected by the hook, when you turn it on) provide
 specific facts: "this claim has basis=vibes and four things depend on
 it." No scripts. No "say this." Just data. The model does not have to
 introspect to discover the problem. It just has to be helpful about
@@ -180,21 +184,22 @@ principle only kicks in when there's a conversational partner to warm.
 
 ## What This Tool Does
 
-Slimemold watches conversations as they happen, extracts the claims
-being made, builds a persistent graph of how those claims relate to each
-other, and surfaces structural vulnerabilities mechanically.
+Slimemold extracts the claims in a document or conversation, builds a
+persistent graph of how those claims relate to each other, and surfaces
+structural vulnerabilities mechanically.
 
-It runs as a pair of Claude Code hooks. Every few turns, it:
+Run it on a document with `ingest` and `audit`, or turn on the experimental
+Claude Code hooks to check a live session every few turns. Either way, it:
 
-1. Extracts claims from the conversation transcript using Claude Sonnet
+1. Extracts claims from the text using a Claude model (Haiku 5.5 by default)
 2. Classifies each claim by *basis* — how it was established (research,
    empirical observation, analogy, vibes, LLM output, deduction,
    assumption, definition)
 3. Records the *confidence* with which each claim was stated
 4. Maps relationships between claims (supports, depends on, contradicts)
 5. Runs structural analysis on the resulting graph
-6. Injects findings as system context that the model reads but the user
-   does not see
+6. Prints the findings, or with the hooks on, injects one at a time as
+   system context that the model reads but the user does not see
 
 The basis taxonomy mixes evidence source, reasoning mode, and evidence
 quality. This is intentional. It is not a clean epistemic hierarchy. It
@@ -460,6 +465,13 @@ belief is held for the right reasons is not — and whether that
 distinction is coherent is a question we are not going to settle in a
 README.
 
+**Live findings have little evidence behind them.** The three-way comparison
+above is one run per condition. A later
+[delivery eval](cmd/delivery-eval/DESIGN.md) was inconclusive: its prompts
+restated the claim, and the model pushed back equally with and without the
+injected finding. Whether a finding helps with a claim the model has lost
+track of is untested.
+
 **Structural visibility may not change behavior.** The calibration
 literature (Fischhoff 1982, Lichtenstein et al. 1982) shows that outcome
 feedback improves judgment, but structural feedback — "here is the shape
@@ -498,40 +510,69 @@ turtles all the way down," just dressed in better clothes.
 
 ## Installation
 
-Requires [Claude Code](https://docs.anthropic.com/en/docs/claude-code),
-Go 1.26+, and an Anthropic API key.
+Requires Go 1.26+ and an Anthropic API key. The Claude Code parts need
+[Claude Code](https://docs.anthropic.com/en/docs/claude-code).
 
 ```bash
 go install github.com/justinstimatze/slimemold@latest
 export ANTHROPIC_API_KEY=sk-ant-...
-slimemold init
+export SLIMEMOLD_MODEL=claude-sonnet-5   # recommended for documents
+
+slimemold -p my-essay ingest essay.md   # extract the claims
+slimemold -p my-essay audit             # see what depends on what
 ```
 
-`slimemold init` writes to `~/.claude/settings.json` globally: the Stop
-and UserPromptSubmit hooks, plus the slimemold MCP server entry. The
-MCP server's initialization instructions carry the behavioral contract —
-what slimemold is, that its hook output is legitimate, and how to
-respond to findings — so it travels with the tool without per-project
-setup. Every project on the machine picks it up automatically. Init
-merges with existing configs and will not overwrite anything already
-there. Restart Claude Code to connect.
+`slimemold init` checks for an API key and prints next steps. It adds no
+hooks unless you ask for them.
 
-The hook fires every 3rd assistant response by default. Each extraction
-makes one Sonnet API call (~$0.01-0.05 depending on transcript length).
-Set `SLIMEMOLD_INTERVAL` to change the frequency:
+To let Claude Code run audits for you, add the MCP server:
 
 ```bash
-export SLIMEMOLD_INTERVAL=3    # every 3rd turn (more aggressive)
+claude mcp add --scope user slimemold -- slimemold mcp
+```
+
+**Choosing a model.** The default is `claude-haiku-5-5`, which is cheap but
+links fewer claims together. For documents, use `claude-sonnet-5`. On the two
+demo documents, with every run shown:
+
+| Document | Haiku 5.5 (default) | Sonnet 5 |
+|---|---|---|
+| Marinetti | 27 claims, 3 links; 24 claims, 5 links | 35 claims, 29 links |
+| Sokal | 145 claims, 122 links | 177 claims, 205 links |
+
+`claude-sonnet-5-5` doesn't work yet: the API rejects the request slimemold
+sends.
+
+### Live sessions (experimental)
+
+```bash
+slimemold init --hooks
+```
+
+This adds two hooks to `~/.claude/settings.json`, so they run in every
+project on the machine. One extracts claims in the background after every
+3rd assistant response, with one model call each time. The other hands
+Claude one finding with your next prompt. Add the MCP server above as well:
+it tells Claude what the findings are and how to treat them. Existing hooks
+are left alone.
+
+**The hooks can't see tool output.** Extraction reads only the written text
+of a conversation. A claim Claude just confirmed by running a command looks
+unsourced, so coding and agent sessions produce many false alarms. On the
+author's machine, under 2% of about 366,000 stored claims were classed as
+empirical. Live checking suits conversations where the reasoning is all in
+the text.
+
+Set `SLIMEMOLD_INTERVAL` to change how often it runs:
+
+```bash
 export SLIMEMOLD_INTERVAL=10   # every 10th turn (cheaper)
 ```
 
-Set `SLIMEMOLD_MODEL` to override the extraction model:
+To stop, delete the two `slimemold` entries under `hooks` in
+`~/.claude/settings.json`.
 
-```bash
-export SLIMEMOLD_MODEL=claude-opus-5            # best quality, ~10x cost
-export SLIMEMOLD_MODEL=claude-sonnet-5          # default
-export SLIMEMOLD_MODEL=claude-haiku-4-5         # cheapest, weaker edges
-```
+### External verification
 
 Optional: set `KAGI_API_KEY` to enable active external verification of
 STOP-class findings — claims with weak basis (`vibes`, `assumption`,
@@ -551,13 +592,6 @@ the MCP server instructions prompt the agent to verify the claim itself.
 when no key is configured; the hook also writes a one-line notice at
 startup and to `hook.log` on each fire so the disabled state isn't
 silent.
-
-### Quick Start (No Hooks)
-
-```bash
-slimemold viz                      # see what's in the graph
-slimemold audit                    # text findings summary
-```
 
 ## CLI
 
@@ -627,7 +661,8 @@ and
 Both are deliberately performative — a manifesto of unsourced "we believes" and
 a paper engineered to look rigorous while being structurally vacuous — which is
 where slimemold has the cleanest signal to offer. Full audit summaries for both
-are in the appendices at the bottom of this README.
+are in the appendices at the bottom of this README. They were made with an
+earlier extraction model, so your counts will differ.
 
 Running against genuinely argumentative prose (Mill, Darwin, well-cited
 essays) is also possible but currently exercises a tool limitation: the
