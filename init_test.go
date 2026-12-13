@@ -37,7 +37,7 @@ func TestInitAddsHooksOnlyWhenAsked(t *testing.T) {
 			if err := os.WriteFile(path, []byte(c.settings), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestInitAddsHooksOnlyWhenAsked$")
+			cmd := exec.Command(os.Args[0], "-test.run=^TestInitAddsHooksOnlyWhenAsked$") //nolint:gosec // re-runs this test binary with fixed args
 			cmd.Dir = home
 			cmd.Env = append(os.Environ(), "HOME="+home, "SLIMEMOLD_INIT_HELPER=1", "SLIMEMOLD_INIT_ARGS="+c.args)
 			out, err := cmd.CombinedOutput()
