@@ -1,5 +1,10 @@
 # Slimemold
 
+> **Archived (December 2026).** [tote](https://github.com/justinstimatze/tote) does this job
+> more simply. A retrospective on sessions where both ran found that of 17 load-bearing claims
+> slimemold flagged and tote missed, one turned out wrong in a way that mattered.
+> See [ARCHIVED.md](ARCHIVED.md). The code still builds; nothing new will be added.
+
 [![CI](https://github.com/justinstimatze/slimemold/actions/workflows/ci.yml/badge.svg)](https://github.com/justinstimatze/slimemold/actions/workflows/ci.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/justinstimatze/slimemold?v=1)](https://goreportcard.com/report/github.com/justinstimatze/slimemold)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
